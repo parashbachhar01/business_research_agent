@@ -16,7 +16,7 @@ import textwrap
 from dataclasses import dataclass, asdict
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urlparse
 
 import requests
@@ -49,7 +49,11 @@ def clean_text(value: str) -> str:
     return value.strip()
 
 
-def search_web(company: str, max_results: int = MAX_RESULTS) -> list[Source]:
+def search_web(
+    company: str,
+    max_results: int = MAX_RESULTS,
+    progress: Callable[[str, int], None] | None = None,
+) -> list[Source]:
     """Search public sources using automatic backend selection."""
 
     queries = [
@@ -69,11 +73,13 @@ def search_web(company: str, max_results: int = MAX_RESULTS) -> list[Source]:
     try:
         with DDGS(timeout=30) as ddgs:
 
-            for query in queries:
+            for query_index, query in enumerate(queries):
 
                 if len(collected) >= max_results:
                     break
 
+                if progress:
+                    progress(f"Searching the web · query {query_index + 1} of {len(queries)}", 8 + query_index * 4)
                 print(f"\n[search] Query: {query}")
 
                 try:
@@ -585,25 +591,46 @@ def render_markdown(company: str, data: dict[str, Any], sources: list[Source]) -
     return "\n".join(lines)
 
 
-def run(company: str) -> Path:
+def run_research(
+    company: str,
+    progress: Callable[[str, int], None] | None = None,
+) -> tuple[Path, dict[str, Any], list[Source]]:
     print(f"[1/5] Searching public sources for: {company}")
-    sources = search_web(company)
+    if progress:
+        progress("Searching public sources", 5)
+    sources = search_web(company, progress=progress)
     if not sources:
         raise RuntimeError("No public search results were returned. Try a more specific company name.")
 
     print(f"[2/5] Retrieved {len(sources)} search results.")
     print("[3/5] Extracting source pages (blocked pages will fall back to snippets).")
-    sources = [extract_page(s) for s in sources]
+    extracted_sources = []
+    for index, source in enumerate(sources):
+        if progress:
+            progress(f"Reading source {index + 1} of {len(sources)}", 30 + int(index / len(sources) * 20))
+        extracted_sources.append(extract_page(source))
+    sources = extracted_sources
 
     print("[4/5] Checking local Ollama model and generating the brief.")
+    if progress:
+        progress("Analyzing evidence with your local AI model", 55)
     check_ollama()
     data = generate_brief(company, sources)
 
     print("[5/5] Saving report.")
+    if progress:
+        progress("Preparing your business brief", 92)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     safe_name = re.sub(r"[^a-zA-Z0-9_-]+", "_", company).strip("_").lower() or "company"
     output_path = OUTPUT_DIR / f"{safe_name}_business_brief.md"
     output_path.write_text(render_markdown(company, data, sources), encoding="utf-8")
+    if progress:
+        progress("Research complete", 100)
+    return output_path, data, sources
+
+
+def run(company: str) -> Path:
+    output_path, _, _ = run_research(company)
     return output_path
 
 

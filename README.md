@@ -60,6 +60,22 @@ Copy `.env.example` to `.env` if you want to customize settings. The defaults al
 
 ## Run
 
+### Web app
+
+Start the local web interface:
+
+```powershell
+python app.py
+```
+
+Open [http://127.0.0.1:5000](http://127.0.0.1:5000), enter a company name, and select **Research**. The page shows progress while public sources are collected and the local Ollama model prepares the brief. Results include the overview, products and customers, growth ideas, research notes, source links, and a downloadable Markdown report.
+
+The frontend HTML, CSS, and JavaScript are kept together in `index.html`.
+
+The web app uses the same Ollama and internet requirements as the command-line workflow below.
+
+### Command line
+
 ```powershell
 python main.py "Daraz"
 ```
